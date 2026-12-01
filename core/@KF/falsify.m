@@ -49,6 +49,7 @@ for run=1:obj.runs
     origObj=obj;
     %initialization and init assertions
     [obj,trainset,soln,specSolns,allData] = initialize(obj);
+    emit(obj, "initialized", obj.spec);
     %initalize training iterations and falsification result
     trainIter = 0;
     falsified=false;
