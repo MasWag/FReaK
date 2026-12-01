@@ -17,6 +17,7 @@ def run(times, trajectories, param_dict, inputs_list, rob_list,state_weights):
 #         sorted_lists = sorted(zip(rob_list, trajectories, times), key=lambda x: x[0])
 #         rob_list, trajectories, times = zip(*sorted_lists)
 
+    has_inputs = inputs_list is not None
     if rob_list is not None:
         rob_list=np.array(rob_list).reshape(-1,1)
         state_weights=np.array(state_weights)
@@ -45,7 +46,7 @@ def run(times, trajectories, param_dict, inputs_list, rob_list,state_weights):
     weights = []
     for i, (time, trajectory) in enumerate(zip(times, trajectories)):
         # note we are currently not using time list as we learn a uniform time trajectory, however we may want to change this if we learn a continous model or other.
-        inputs = np.atleast_2d(inputs_list[i]).T if inputs_list.any() else None
+        inputs = np.atleast_2d(inputs_list[i]).T if has_inputs else None
         training_traj=traj.UniformTimeTrajectory(np.atleast_2d(trajectory).T, inputs, param_dict["dt"])
         training_data.append(training_traj)
         if rob_list is not None:

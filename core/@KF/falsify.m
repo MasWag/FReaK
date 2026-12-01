@@ -66,9 +66,12 @@ for run=1:obj.runs
         trainset = varargin{1};
         validateTrainset(trainset,obj.U)
     end
+    reuseModel = false;
+    generation = 0;
     while soln.sims <= obj.maxSims && ~falsified
 
-        if ~(soln.sims==0 && ~isempty(trainset.t)) %jump straight to learning if an initial trainset is provided
+        emit(obj, "deadline");
+        if ~reuseModel && ~(soln.sims==0 && ~isempty(trainset.t)) %jump straight to learning if an initial trainset is provided
             %timeout
             if toc(runtime) > obj.timeout
                 break
@@ -97,6 +100,7 @@ for run=1:obj.runs
                 soln.simTime = soln.simTime+simTime;
                 %check if random input falsifies system, and break if it does
                 [soln,falsified,robustness,Bdata,newBest_,~]=checkFalsification(soln,x,u,tsim,obj.spec,tcp,obj.inputInterpolation,obj.U,'reset simulation',obj.verb);
+                emit(obj, "observed", Bdata);
                 allData.X{end+1}=x; allData.XU{end+1}=u; allData.t{end+1}=tsim; allData.Rob=[allData.Rob;robustness];
                 if nargout>1;allData.koopModels{end+1}=[];end %store empty model as we are in reset
                 if newBest_; perturb=obj.sampPerturb; end %reset pertrubation if new best soln found
@@ -114,28 +118,34 @@ for run=1:obj.runs
             trainset.Rob{end+1} = robustness;
         end
 
-        %run autokoopman and learn linearized model
-        [koopModel,koopTime] = learnKoopModel(obj, trainset);
-        soln.koopTime = soln.koopTime+koopTime;
-        % compute reachable set for Koopman linearized model (if reachability is used)
-        if obj.reach.on
-            reachTime=tic;
-            try
-                R = reachKoopman(obj,koopModel);
-            catch
-                vprintf(obj.verb,2,"error encountered whilst computing reachable set, resetting training data \n")
-                trainIter=0;
-                continue
+        if ~reuseModel
+            %run autokoopman and learn linearized model
+            [koopModel,koopTime] = learnKoopModel(obj, trainset);
+            soln.koopTime = soln.koopTime+koopTime;
+            % compute reachable set for Koopman linearized model (if reachability is used)
+            if obj.reach.on
+                reachTime=tic;
+                try
+                    R = reachKoopman(obj,koopModel);
+                catch
+                    vprintf(obj.verb,2,"error encountered whilst computing reachable set, resetting training data \n")
+                    trainIter=0;
+                    continue
+                end
+                soln.reachTime=soln.reachTime+toc(reachTime); %time for reachability computation
+            else
+                R=[];
             end
-            soln.reachTime=soln.reachTime+toc(reachTime); %time for reachability computation
-        else
-            R=[];
+            generation = generation + 1;
+            emit(obj, "learned", generation, koopTime);
         end
+        reuseModel = false;
         % determine most critical reachable set and specification
         %         try
         optimTime=tic;
         activeSpecs=getActiveSpecs(obj.spec,soln); %only optimize specs not yet falsified
         critObj=obj; critObj.spec=activeSpecs;
+        emit(obj, "optimization", generation, activeSpecs);
         specSolns = critAlpha(critObj,R,koopModel,specSolns);
         soln.optimTime=soln.optimTime+toc(optimTime);
         %         catch
@@ -182,11 +192,19 @@ for run=1:obj.runs
                 %                 drawnow
 
                 %check if critical inputs falsify the system and store data
+                previousRemaining = numel(soln.remainingSpecs);
                 [soln,falsified,robustness,Bdata,newBest_,critSpec]=checkFalsification(soln,critX,critU,tsim,obj.spec,tcp,obj.inputInterpolation,obj.U,'kf optimization',obj.verb);
+                if ~repeatedTraj
+                    emit(obj, "observed", Bdata);
+                end
                 allData.X{end+1}=critX; allData.XU{end+1}=critU; allData.t{end+1}=tsim; allData.Rob=[allData.Rob;robustness];
                 if nargout>1;allData.koopModels{end+1}=koopModel;end %store koop model if needed
                 if newBest_; perturb=0; end %reset pertrubation if new best soln found
                 if falsified; break; end
+                if strcmp(obj.falsifyMode,'all') && numel(soln.remainingSpecs) < previousRemaining
+                    reuseModel = true;
+                    break
+                end
 
                 if robustness~=inf %there exist a value for robustness for which we can neighborhood train or offset
                     if obj.trainStrat==1 && robustness >= soln.best.rob %neighborhood training mode
@@ -281,6 +299,12 @@ for run=1:obj.runs
 end
 %remove progress bar
 if obj.verb==0; fprintf(reverseStr); end
+end
+
+function emit(obj, event, varargin)
+if ~isempty(obj.campaignEvent)
+    obj.campaignEvent(event, varargin{:});
+end
 end
 
 function activeSpecs = getActiveSpecs(specs,soln)

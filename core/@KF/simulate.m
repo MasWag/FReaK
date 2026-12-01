@@ -37,7 +37,9 @@ if nargin<4
     T0=0;
 end
 sim=tic;
-if isa(obj.model, 'string') || isa(obj.model,"char")
+if ~isempty(obj.concreteSimulator)
+    [tout, yout] = obj.concreteSimulator(obj.T, x0, u, T0);
+elseif isa(obj.model, 'string') || isa(obj.model,"char")
     %skip passing x0 as it is exact and set in the model. do not skip x0 if
     %it is a model operating point, it is used for partial simulations
     % TODO: check if needs to be passed

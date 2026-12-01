@@ -49,6 +49,9 @@ else
 end
 for ii=1:numel(specs)
     spec=specs(ii);
+    if strcmp(soln.falsifyMode,'all') && soln.specResults(spec).falsified
+        continue
+    end
     specRob=inf;
     specFalsified=false;
     specBdata=NaN;
@@ -61,7 +64,7 @@ for ii=1:numel(specs)
     elseif strcmp(spec.type,'logic')
         [specBdata,~,specRob] = bReachRob(spec,t,x,interpU');
         vprintf(verb,3,"robustness value: %.3f after %d simulations with method: %s \n",specRob,soln.sims,method)
-        if specRob <= 0 %if less than or equal zero
+        if specRob < 0 || (specRob == 0 && ~strcmp(soln.falsifyMode,'all'))
             specFalsified=true;
         end
     end
