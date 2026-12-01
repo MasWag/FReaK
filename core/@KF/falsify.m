@@ -49,7 +49,7 @@ for run=1:obj.runs
     origObj=obj;
     %initialization and init assertions
     [obj,trainset,soln,specSolns,allData] = initialize(obj);
-    emit(obj, "initialized", obj.spec);
+    emit(obj, "initialized", obj.spec, obj.cp);
     %initalize training iterations and falsification result
     trainIter = 0;
     falsified=false;
@@ -122,6 +122,7 @@ for run=1:obj.runs
         if ~reuseModel
             %run autokoopman and learn linearized model
             [koopModel,koopTime] = learnKoopModel(obj, trainset);
+            emit(obj, "deadline");
             soln.koopTime = soln.koopTime+koopTime;
             % compute reachable set for Koopman linearized model (if reachability is used)
             if obj.reach.on
@@ -130,6 +131,7 @@ for run=1:obj.runs
                     R = reachKoopman(obj,koopModel);
                 catch
                     vprintf(obj.verb,2,"error encountered whilst computing reachable set, resetting training data \n")
+                    emit(obj, "deadline");
                     trainIter=0;
                     continue
                 end
@@ -137,8 +139,10 @@ for run=1:obj.runs
             else
                 R=[];
             end
+            emit(obj, "deadline");
             generation = generation + 1;
-            emit(obj, "learned", generation, koopTime);
+            trainIter = trainIter + 1;
+            emit(obj, "learned", generation, koopTime, numel(trainset.X));
         end
         reuseModel = false;
         % determine most critical reachable set and specification
@@ -239,7 +243,7 @@ for run=1:obj.runs
                                 if ~obj.solver.autoAddConstraints==1 && (~obj.solver.useOptimizer && numEntries(Sys.offsetMap)>0)
                                     Sys=setupStl(Sys,~obj.solver.useOptimizer,obj.solver.autoAddConstraints); %encode stl using milp
                                 end
-                                Sys=optimize(Sys,obj.solver.opts);
+                                Sys=optimize(Sys,obj.solver.opts,obj.remainingCampaignTime);
                                 curSoln.alpha = value(Sys.alpha); %new alpha value after offset
                                 curSoln.u = value(Sys.u);
                                 % TODO: if offset gives better val of robustness, should we pass
@@ -262,7 +266,6 @@ for run=1:obj.runs
         if obj.solver.opts.usex0
             yalmip('clearsolution')
         end
-        trainIter=trainIter+1;
         %update simulations progress bar
         if obj.verb==1
             % Display the progress

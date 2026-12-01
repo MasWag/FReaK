@@ -25,6 +25,7 @@ classdef KF
     %------------- BEGIN CODE --------------
     properties
         campaignEvent = []
+        remainingCampaignTime = []
         concreteSimulator = []
 
         % model: name of the simulink model, blackbox function, OdeFcn or

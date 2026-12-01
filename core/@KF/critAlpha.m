@@ -224,7 +224,7 @@ for i = 1:size(spec,1)
             Sys = setupOptimizer(Sys,obj.solver.opts);
         end
         specSoln.KoopSolver=Sys; %store KoopSolver object with setup optimizer
-        Sys=optimize(Sys,obj.solver.opts);
+        Sys=optimize(Sys,obj.solver.opts,obj.remainingCampaignTime);
 
         %get results
         rob = value(Sys.Pstl);

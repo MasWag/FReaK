@@ -1,4 +1,4 @@
-function Sys = optimize(Sys,options)
+function Sys = optimize(Sys, options, remainingTime)
 % OPTIMIZE Optimize the Koopman Solver (KoopSolver) object.
 %
 % Syntax:
@@ -28,11 +28,18 @@ function Sys = optimize(Sys,options)
 % Last revision: ---
 %------------- BEGIN CODE --------------
 
+if nargin < 3
+    remainingTime = [];
+end
+
 if isempty(Sys.optimizer) %no optimizer object, optimize directly
     constraints=[Sys.Finit, Sys.Fstl, Sys.Fdyn];
     objective = Sys.Pstl; %objective is to minimize robustness of stl formula (falsification)
     %% call solverarch
-    optimize(constraints,objective,options);
+    optimize(constraints,objective,limitedOptions(options, remainingTime));
+    if ~isempty(remainingTime)
+        remainingTime();
+    end
 else
     param = zeros(1,length(Sys.Ostl));
     if numEntries(Sys.offsetMap) > 0 %we have an offset
@@ -50,7 +57,14 @@ else
         weights=min(weights,Sys.maxWeight);
         param={param,weights};
     end
-    [sol_control, errorflag1,~,~,P] = Sys.optimizer{param}; %% call solver
+    solver = Sys.optimizer;
+    if ~isempty(remainingTime)
+        solver.options = limitedOptions(solver.options, remainingTime);
+    end
+    [sol_control, errorflag1,~,~,P] = solver{param}; %% call solver
+    if ~isempty(remainingTime)
+        remainingTime();
+    end
     assign(Sys.x,double(sol_control{1}));
     assign(Sys.Pstl,double(sol_control{2}));
     if ~isempty(Sys.reachZonos)
@@ -60,6 +74,15 @@ else
         end
     else
         assign(Sys.u,double(sol_control{3}));
+    end
+end
+end
+
+function options = limitedOptions(options, remainingTime)
+if ~isempty(remainingTime)
+    remaining = remainingTime();
+    if any(strcmpi(options.solver, {'gurobi', '+gurobi'}))
+        options.gurobi.TimeLimit = min(options.gurobi.TimeLimit, remaining);
     end
 end
 end
