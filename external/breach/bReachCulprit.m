@@ -97,7 +97,7 @@ for ii=1:numel(mus)
         sign=-1;
     end
     %modify predicate with current value of rob
-    modPredStl = strcat(predStl,'+',char(vpa(sign*rob)));
+    modPredStl = strcat(predStl,'+',sprintf('%.17g', sign*rob));
     stl=regexprep(disp(phi), '\n', '');
     pattern = strcat('(.*?)',regexptranslate('escape', predStl),'(.*?)');
     %only count once for each pred
